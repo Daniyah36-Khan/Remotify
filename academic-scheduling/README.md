@@ -16,26 +16,28 @@ This module is Phase 1 of the final-year project **[Remotify](../README.md)**, a
 5. [Setup](#setup)
 6. [Generating and checking a timetable](#generating-and-checking-a-timetable)
 7. [API for the Remotify dashboard](#api-for-the-remotify-dashboard)
-8. [Project structure](#project-structure)
-9. [Timeline](#timeline)
-10. [Known limitations](#known-limitations)
-11. [Roadmap](#roadmap)
+8. [Equipment model](#equipment-model)
+9. [Project structure](#project-structure)
+10. [Timeline](#timeline)
+11. [Known limitations](#known-limitations)
+12. [Roadmap](#roadmap)
 
 ---
 
 ## What it does
-- Imports departments, programs, courses, faculty, students, rooms, time slots, allocations and enrollments (CSV).
+- Imports departments, programs, courses, faculty, students, rooms, time slots, allocations and enrollments (CSV). Large files are sent in chunks of 1,500 rows with live progress and an exact imported/skipped summary.
 - Generates a timetable in the background and shows live progress.
 - Assigns rooms by capacity **and** equipment (lights, fans, ACs, PCs, LED). Quantities are computed from the number of enrolled students; nothing is hardcoded per room type.
 - Never gives a class a wrong room. A class that cannot be placed goes to an **unplaced list**, and publishing is blocked until the list is empty.
 - Admin can edit, swap or manually place classes. Every change is checked for clashes and recorded in a change log with a reason once a timetable is **published**.
 - Hints how many extra time slots are needed when classes outnumber rooms.
+- Equipment tab (below Rooms): pick a room, add equipment by name and quantity (quantity 4 of AC → AC 1…AC 4), mark each unit working or faulty.
 
 ## Architecture
 
 | Layer | Technology | Job |
 |---|---|---|
-| Web app | PHP 7.4+, MySQL/MariaDB, Bootstrap, jQuery, DataTables | Admin pages, CRUD, import, edit/swap, publish, API |
+| Web app | PHP 8.3 (7.4+ works), MySQL/MariaDB, Bootstrap, jQuery, DataTables | Admin pages, CRUD, import, edit/swap, publish, API |
 | Main engine | Python + `mpi4py` (MPI) — `ga_mpi.py` | Parallel GA (island model) and room assignment |
 | Fallback engine | PHP — `ga_worker.php` | Used automatically when Python/MPI is unavailable |
 
@@ -61,12 +63,13 @@ This module is Phase 1 of the final-year project **[Remotify](../README.md)**, a
 2. Edit `db.php` if your MySQL host, port or password differ.
 3. Import `slotsmart.sql` (this **drops and recreates** the database — back up first).
 4. Open the site and sign in with the default admin: `admin@slotsmart.com` / `admin123`. **Change this password after first login.**
-5. Import CSVs from `assets/csvs/` (`*_small`, `*_medium`, `*_large` sets are provided for testing).
+5. Import CSVs from `assets/csvs/` (`*_small`, `*_medium`, `*_large` sets are provided for testing). Clear old enrollments before re-importing them, to avoid duplicates.
 6. Optional MPI settings in `mpi_config.json`:
    ```json
    { "enabled": true, "processes": 4, "seconds": 120, "python": "python", "mpiexec": "mpiexec" }
    ```
    Set `"enabled": false` to use the PHP engine only.
+   On Windows/WAMP the web server runs as SYSTEM, so install the Python modules system-wide and put full paths for `python` and `mpiexec` here. Open `mpi_check.php` to see what the web server finds.
 
 ## Generating and checking a timetable
 1. Admin → generate a timetable for a session. The job message shows which engine ran.
@@ -76,6 +79,7 @@ This module is Phase 1 of the final-year project **[Remotify](../README.md)**, a
    ```
    It reports room, teacher and student overlaps, seats, lab-room type and same-day rules. Expect `ALL CHECKS PASSED` and `unplaced=0`.
 3. Publish. Publishing is refused while any class is unplaced.
+4. Compare engines: open `compare_engines.php` (or `php compare_engines.php`) for time, placed/unplaced, hard clashes and soft-rule breaks per run.
 
 ## API for the Remotify dashboard
 `api.php` is a read-only feed of the **published** timetable (no login, no tokens).
@@ -91,6 +95,14 @@ Response: `{ "success": true, "message": "", "data": { "session", "count", "clas
 
 > Add an access check before exposing this on a public server.
 
+## Equipment model
+- No extra tables. `rooms.equipment` is JSON with one key per physical unit: `{"AC 1":1,"AC 2":0,"Fan 1":1}` (1 = working, 0 = faulty). `courses.requires_equipment` holds type names only, e.g. `PC;AC;Light`.
+- Type = unit name without its number (`AC 3` → `ac`); aliases such as `computers` → `pc` are in `equipment_config.json`.
+- For each required type (`equipNeeds()` in `equipment.php`): `ideal = ceil(N × S / C)` (N installed, S students, C room capacity, at most N, at least 1) and `minimum = max(1, ceil(ideal × min_fraction))`.
+- `min_fraction`: PC 0.75, AC 0.5, fan 0.6, light 0.6 (default 0.6). Only working whole units count.
+- Working ≥ ideal → best; working ≥ minimum → allowed with a cost; below minimum or type missing → room never used. A room must pass every required type.
+- One key per unit so sensors can later switch a single unit between working and faulty.
+
 ## Project structure
 ```
 index.php, login.php, dashboard.php, admin-forms.php   Pages
@@ -105,6 +117,8 @@ equipment.php, equipment_config.json   Equipment rules and tunable defaults
 capacity_hint.php        "How many slots do I need?" hint
 api.php                  Read-only published-timetable feed
 verify_timetable.php     Independent timetable checker (CLI)
+compare_engines.php      MPI vs PHP engine comparison (time and quality)
+mpi_check.php            Shows what Python/MPI the web server can run
 slotsmart.sql, schema_template.sql     Database schema
 assets/                  JS, CSS, Bootstrap, sample CSV data
 docs/                    Design and methodology notes
@@ -114,10 +128,11 @@ docs/                    Design and methodology notes
 The dated phase timeline is kept in [`../docs/TIMELINE.md`](../docs/TIMELINE.md).
 
 ## Known limitations
-- The MPI engine is still being tested on Windows (MS-MPI); the PHP fallback covers failures.
+- MPI vs PHP comparison on the large dataset is still running; the PHP fallback covers MPI failures.
 - Tested on generated datasets; real university data is the next test.
 - In a very tight timetable the generator may, as a last resort, put two theory classes of a course on one day.
 - `api.php` has no access check yet.
+- Reacting to equipment that fails after publishing (move only the affected class, with admin approval) is planned for the dashboard integration.
 
 ## Roadmap
 - **Phase 1 (now):** finish testing and sign off timetable generation.

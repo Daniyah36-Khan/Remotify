@@ -1,4 +1,4 @@
-# Remotify / SlotSmart – MPI (PDC) and ADBS notes
+# Remotify academic scheduling – MPI (PDC) and ADBS notes
 
 ## 1. MPI engine (PDC)
 `ga_mpi.py` = island-model genetic algorithm with mpi4py. Each MPI process (rank) evolves its own population; the best
@@ -14,6 +14,14 @@ otherwise it silently uses the PHP engine (`ga_worker.php`), which has the same 
 3. Check in cmd:  `mpiexec -n 2 python -c "print(1)"`  (must print 1 twice)
 4. If `python` / `mpiexec` are not on PATH, write their full paths in `mpi_config.json`.
 5. Re-import `slotsmart.sql` (new columns/keys; this wipes the DB), then Generate as usual.
+
+### WAMP note (verified Nov 2026)
+WAMP runs PHP as `nt authority\system`, not as your user, so a `pip install` done as your user is not seen.
+* Install the modules system-wide from an admin prompt: `pip install --ignore-installed mpi4py pymysql`.
+* Put full paths in `mpi_config.json` (e.g. `C:\Python314\python.exe` and the MS-MPI `mpiexec.exe`). Keep that local file; the repo copy stays generic.
+* Open `mpi_check.php` in the browser: it runs the same checks as the launcher, as the web server, and prints the real output.
+* If MPI cannot start, the progress text now gives the real reason before falling back to PHP.
+* `compare_engines.php` lists each run with time, placed/unplaced, hard clashes and soft-rule breaks, so MPI and PHP can be compared.
 
 ### Measured (large set, deliberately tight: 3 theory + 2 lab slots/day, 720 classes, 120 s cap, container with only 2 CPU cores)
 | ranks | run 1 | run 2 | run 3 |
