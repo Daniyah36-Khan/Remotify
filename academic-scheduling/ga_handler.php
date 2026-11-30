@@ -92,13 +92,14 @@ function chooseEngine(PDO $pdo, string $dbName, ?string &$why): ?array {
     if (!$th) { $why = 'no theory slots (80-130 min)'; return null; }
     $hasLab = (int)$pdo->query("SELECT COUNT(*) FROM courses WHERE credit_hours REGEXP '^[0-9]+-[1-9][0-9]*-'")->fetchColumn();
     if ($hasLab && !$lb) { $why = 'lab courses but no lab slots (150-210 min)'; return null; }
-    $null = (PHP_OS_FAMILY === 'Windows') ? '2>NUL' : '2>/dev/null';
+    // Run the same checks the engine needs; keep the real error text so the progress bar can say WHY it fell back.
+    $oneLine = function (array $o): string { return substr(trim(preg_replace('/\s+/', ' ', implode(' ', $o))), -150); };
     $out = []; $code = 1;
-    @exec('"' . $cfg['python'] . '" -c "import mpi4py, pymysql" ' . $null, $out, $code);
-    if ($code !== 0) { $why = 'Python with mpi4py + pymysql not found (pip install mpi4py pymysql)'; return null; }
+    @exec('"' . $cfg['python'] . '" -c "import mpi4py, pymysql" 2>&1', $out, $code);
+    if ($code !== 0) { $why = 'Python check failed (' . $cfg['python'] . '): ' . ($oneLine($out) ?: 'no output, exit ' . $code); return null; }
     $out = []; $code = 1;
-    @exec('"' . $cfg['mpiexec'] . '" -n 1 "' . $cfg['python'] . '" -c "print(1)" ' . $null, $out, $code);
-    if ($code !== 0) { $why = 'mpiexec not found (install MS-MPI / OpenMPI)'; return null; }
+    @exec('"' . $cfg['mpiexec'] . '" -n 1 "' . $cfg['python'] . '" -c "print(1)" 2>&1', $out, $code);
+    if ($code !== 0) { $why = 'mpiexec check failed (' . $cfg['mpiexec'] . '): ' . ($oneLine($out) ?: 'no output, exit ' . $code); return null; }
     $why = 'MPI engine, ' . (int)$cfg['processes'] . ' processes';
     return $cfg;
 }

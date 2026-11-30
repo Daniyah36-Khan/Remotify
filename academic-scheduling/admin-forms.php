@@ -30,6 +30,8 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
                     id="tab-students"><i class="bi bi-people me-2"></i>Students</button>
                 <button class="nav-link text-start mb-1" data-bs-toggle="pill" data-bs-target="#rooms-pane"
                     id="tab-rooms"><i class="bi bi-geo-alt me-2"></i>Rooms</button>
+                <button class="nav-link text-start mb-1" data-bs-toggle="pill" data-bs-target="#equipment-pane"
+                    id="tab-equipment"><i class="bi bi-plug me-2"></i>Equipment</button>
                 <button class="nav-link text-start mb-1" data-bs-toggle="pill" data-bs-target="#slots-pane"
                     id="tab-slots"><i class="bi bi-clock me-2"></i>Slots</button>
                 <button class="nav-link text-start mb-1" data-bs-toggle="pill" data-bs-target="#allocations-pane"
@@ -417,12 +419,6 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
                                 <div class="col-md-2"><label
                                         class="small fw-bold text-secondary mb-1">Capacity</label><input type="number"
                                         name="capacity" class="form-control form-control-sm" required></div>
-                                <div class="mb-2">
-                                    <label class="small fw-bold">Available Equipment in Room</label>
-                                    <div id="room-eq-rows" class="p-2 border rounded bg-light"></div>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="addEqRow('room-eq-rows','room')"><i class="bi bi-plus-lg"></i> Add</button>
-                                    <small class="text-muted ms-2">One row per physical item, e.g. "AC 1", "AC 2". Type = name without the number. Faulty items are not counted.</small>
-                                </div>
                                 <input type="hidden" name="floor_number" value="1">
                                 <div class="col-md-2">
                                     <button type="button" class="btn btn-sm btn-primary w-100" id="btn-save-room"
@@ -460,6 +456,69 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
                                         <th>Cap</th>
                                         <th>Type</th>
                                         <th>Equip</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="equipment-pane">
+                    <div class="card shadow-sm mb-3">
+                        <div class="card-body py-3">
+                            <form id="form-equipment" class="row align-items-end g-2" onsubmit="return false;">
+                                <input type="hidden" name="old_name" id="equip-old-name">
+                                <div class="col-md-3">
+                                    <label class="small fw-bold text-secondary mb-1">Room</label>
+                                    <select name="room_id" id="equip-room" class="form-select form-select-sm room-select" required>
+                                        <option value="" selected disabled>Select room</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="small fw-bold text-secondary mb-1">Equipment name</label>
+                                    <input type="text" name="name" id="equip-name" list="equip-name-hints" maxlength="40"
+                                        class="form-control form-control-sm" placeholder="e.g. AC, Fan, Light, PC" required>
+                                    <datalist id="equip-name-hints">
+                                        <option value="AC"><option value="Fan"><option value="Light"><option value="PC">
+                                        <option value="Projector"><option value="LED"><option value="Whiteboard">
+                                    </datalist>
+                                </div>
+                                <div class="col-md-1" id="equip-qty-box">
+                                    <label class="small fw-bold text-secondary mb-1">Quantity</label>
+                                    <input type="number" name="quantity" id="equip-qty" value="1" min="1" max="200"
+                                        class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="small fw-bold text-secondary mb-1 d-block">Status</label>
+                                    <label class="small me-2"><input type="radio" name="status" value="1" checked> Working</label>
+                                    <label class="small"><input type="radio" name="status" value="0"> Faulty</label>
+                                </div>
+                                <div class="col-md-3 d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-primary flex-grow-1" id="btn-save-equip"
+                                        onclick="saveEquipment()">Add</button>
+                                    <button type="button" class="btn btn-sm btn-secondary d-none" id="btn-cancel-equip"
+                                        onclick="resetEquipmentForm()">Cancel</button>
+                                </div>
+                                <div class="col-12">
+                                    <small class="text-muted">Every item is stored separately with its own status, so a sensor can later mark one item faulty.
+                                        Quantity 4 with name <b>AC</b> creates <b>AC 1, AC 2, AC 3, AC 4</b> (numbering continues after the items already in the room).
+                                        The type of an item is its name without the number.</small>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="card shadow-sm">
+                        <div class="card-body p-2">
+                            <table class="table table-striped table-hover w-100" id="table-equipment">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th>Room</th>
+                                        <th>Room type</th>
+                                        <th>Item</th>
+                                        <th>Kind</th>
+                                        <th>Status</th>
                                         <th>Actions</th>
                                     </tr>
                                 </thead>

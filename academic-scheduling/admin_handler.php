@@ -86,6 +86,43 @@ function sendResponse($success, $message, $data = [])
     exit;
 }
 
+// ---------- Equipment items of a room (rooms.equipment = JSON {"AC 1":1,"AC 2":0,...}, 1 working / 0 faulty) ----------
+function equipItemsOf(?string $s): array
+{
+    $j = json_decode((string) $s, true);
+    return is_array($j) && !isset($j[0]) ? array_map(fn($v) => (int) $v === 1 ? 1 : 0, $j) : [];
+}
+function equipItemsToDb(array $items): string
+{
+    return $items ? json_encode($items, JSON_UNESCAPED_UNICODE) : 'None';
+}
+function equipBaseName(string $n): string
+{
+    return trim(preg_replace('/[\s_-]*\d+$/', '', trim($n)));
+}
+/** Name rules: 1-40 characters, no ":" or ";" (they separate items in the CSV format). */
+function equipNameOk(string $n): bool
+{
+    return $n !== '' && mb_strlen($n) <= 40 && preg_match('/^[\p{L}\p{N} _.\-\/()+#]+$/u', $n);
+}
+function equipKeyExists(array $items, string $name): ?string
+{
+    foreach (array_keys($items) as $k) if (strcasecmp((string) $k, $name) === 0) return (string) $k;
+    return null;
+}
+/** Lock one room row and return its items (call inside a transaction). */
+function equipLockRoom(PDO $pdo, int $roomId): ?array
+{
+    $q = $pdo->prepare("SELECT equipment FROM rooms WHERE room_id = ? FOR UPDATE");
+    $q->execute([$roomId]);
+    $v = $q->fetchColumn();
+    return $v === false ? null : equipItemsOf($v);
+}
+function equipSaveRoom(PDO $pdo, int $roomId, array $items): void
+{
+    $pdo->prepare("UPDATE rooms SET equipment = ? WHERE room_id = ?")->execute([equipItemsToDb($items), $roomId]);
+}
+
 function validateCreditHours(string $ch): bool
 {
     return (bool) preg_match('/^\d+-\d+-\d+$/', trim($ch));
@@ -238,9 +275,16 @@ try {
                 sendResponse(false, "Empty file or invalid format.");
             }
 
+            // Big files (e.g. 24,000 enrollment rows) need more than PHP's default 30 s / 128 MB, and one commit per row is slow.
+            // So: no time limit for this request, and the whole file is saved in ONE transaction (all rows or none).
+            @set_time_limit(0);
+            @ini_set('memory_limit', '512M');
+            ignore_user_abort(true);
+            $pdo->beginTransaction();
+
             $count = 0;
             $errors = [];
-            $rowNumber = 1;
+            $rowNumber = 1 + max(0, (int) ($_POST['row_offset'] ?? 0));   // for chunked uploads: keep row numbers of the whole file
 
             while (($row = fgetcsv($handle)) !== false) {
                 $rowNumber++;
@@ -407,6 +451,7 @@ try {
             }
 
             fclose($handle);
+            if ($pdo->inTransaction()) $pdo->commit();
 
             $message = "Imported $count records successfully.";
             if (!empty($errors)) {
@@ -416,7 +461,7 @@ try {
                 }
             }
 
-            sendResponse($count > 0 || empty($errors), $message);
+            sendResponse($count > 0 || empty($errors), $message, ['imported' => $count, 'error_count' => count($errors), 'errors' => array_slice($errors, 0, 5)]);
             break;
 
         // ==========================
@@ -897,9 +942,14 @@ try {
             break;
 
         case 'update_room':
-            $room_equipment = equipRoomFromPost($_POST);
-            $stmt = $pdo->prepare("UPDATE rooms SET room_number=?, floor_number=?, capacity=?, room_type=?, equipment=? WHERE room_id=?");
-            $stmt->execute([$_POST['room_number'], $_POST['floor_number'], $_POST['capacity'], $_POST['type'], $room_equipment, $_POST['id']]);
+            // Equipment is managed in the Equipment tab; only an old-style form that still posts eq_name[] changes it here.
+            if (isset($_POST['eq_name'])) {
+                $stmt = $pdo->prepare("UPDATE rooms SET room_number=?, floor_number=?, capacity=?, room_type=?, equipment=? WHERE room_id=?");
+                $stmt->execute([$_POST['room_number'], $_POST['floor_number'], $_POST['capacity'], $_POST['type'], equipRoomFromPost($_POST), $_POST['id']]);
+            } else {
+                $stmt = $pdo->prepare("UPDATE rooms SET room_number=?, floor_number=?, capacity=?, room_type=? WHERE room_id=?");
+                $stmt->execute([$_POST['room_number'], $_POST['floor_number'], $_POST['capacity'], $_POST['type'], $_POST['id']]);
+            }
             sendResponse(true, "Room updated!");
             break;
 
@@ -912,6 +962,93 @@ try {
         case 'get_rooms':
             $stmt = $pdo->query("SELECT * FROM rooms ORDER BY room_id ASC");
             sendResponse(true, "", $stmt->fetchAll(PDO::FETCH_ASSOC));
+            break;
+
+        // ==========================
+        //      EQUIPMENT (one entry per physical item; 1 = working, 0 = faulty)
+        // ==========================
+        case 'get_room_options':
+            sendResponse(true, "", $pdo->query("SELECT room_id, room_number, room_type, capacity FROM rooms ORDER BY room_number")->fetchAll(PDO::FETCH_ASSOC));
+            break;
+
+        case 'get_equipment':
+            $rows = [];
+            $rq = $pdo->query("SELECT room_id, room_number, room_type, equipment FROM rooms ORDER BY room_number");
+            foreach ($rq->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $items = equipItemsOf($r['equipment']);
+                uksort($items, 'strnatcasecmp');
+                foreach ($items as $name => $st) {
+                    $rows[] = ['room_id' => (int) $r['room_id'], 'room_number' => $r['room_number'], 'room_type' => $r['room_type'],
+                               'name' => (string) $name, 'kind' => equipBaseName((string) $name), 'status' => $st];
+                }
+            }
+            sendResponse(true, "", $rows);
+            break;
+
+        case 'add_equipment':
+            $roomId = (int) ($_POST['room_id'] ?? 0);
+            $name = trim((string) ($_POST['name'] ?? ''));
+            $qty = (int) ($_POST['quantity'] ?? 1);
+            $st = (($_POST['status'] ?? '1') === '0') ? 0 : 1;
+            if ($roomId < 1) sendResponse(false, "Please choose a room.");
+            if (!equipNameOk($name)) sendResponse(false, "Equipment name must be 1-40 characters (letters, numbers, space; no : or ;).");
+            if ($qty < 1 || $qty > 200) sendResponse(false, "Quantity must be between 1 and 200.");
+            $pdo->beginTransaction();
+            $items = equipLockRoom($pdo, $roomId);
+            if ($items === null) { $pdo->rollBack(); sendResponse(false, "Room not found."); }
+            $base = equipBaseName($name);
+            if ($base === '') { $pdo->rollBack(); sendResponse(false, "Equipment name needs letters, not only a number."); }
+            $sameBase = 0; $max = 0;                       // items of the same kind already in the room
+            foreach (array_keys($items) as $k) {
+                if (strcasecmp(equipBaseName((string) $k), $base) !== 0) continue;
+                $sameBase++;
+                $max = max($max, preg_match('/(\d+)$/', (string) $k, $m) ? (int) $m[1] : 1);
+            }
+            $added = [];
+            if ($qty === 1 && (preg_match('/\d+$/', $name) || $sameBase === 0)) {
+                // exactly as typed ("AC 7", "Projector")
+                if (equipKeyExists($items, $name) !== null) { $pdo->rollBack(); sendResponse(false, "This room already has '$name'."); }
+                $items[$name] = $st; $added[] = $name;
+            } else {
+                // numbered items: AC 1, AC 2 ... continuing after the highest number already in the room
+                for ($i = 1; $i <= $qty; $i++) { $n = $base . ' ' . ($max + $i); $items[$n] = $st; $added[] = $n; }
+            }
+            if (count($items) > 500) { $pdo->rollBack(); sendResponse(false, "A room can have at most 500 equipment items."); }
+            equipSaveRoom($pdo, $roomId, $items);
+            $pdo->commit();
+            sendResponse(true, count($added) === 1 ? "Added " . $added[0] . "." : "Added " . count($added) . " items: " . $added[0] . " to " . end($added) . ".", $added);
+            break;
+
+        case 'update_equipment':
+            $roomId = (int) ($_POST['room_id'] ?? 0);
+            $old = trim((string) ($_POST['old_name'] ?? ''));
+            $new = trim((string) ($_POST['name'] ?? ''));
+            $st = (($_POST['status'] ?? '1') === '0') ? 0 : 1;
+            if (!equipNameOk($new)) sendResponse(false, "Equipment name must be 1-40 characters (letters, numbers, space; no : or ;).");
+            $pdo->beginTransaction();
+            $items = equipLockRoom($pdo, $roomId);
+            $oldKey = $items === null ? null : equipKeyExists($items, $old);
+            if ($oldKey === null) { $pdo->rollBack(); sendResponse(false, "Item not found (it may have been changed by someone else). Reload the list."); }
+            $clash = equipKeyExists($items, $new);
+            if ($clash !== null && $clash !== $oldKey) { $pdo->rollBack(); sendResponse(false, "This room already has '$new'."); }
+            $rebuilt = [];                                  // keep the original order
+            foreach ($items as $k => $v) { if ($k === $oldKey) $rebuilt[$new] = $st; else $rebuilt[$k] = $v; }
+            equipSaveRoom($pdo, $roomId, $rebuilt);
+            $pdo->commit();
+            sendResponse(true, "Equipment updated.");
+            break;
+
+        case 'delete_equipment':
+            $roomId = (int) ($_POST['room_id'] ?? 0);
+            $name = trim((string) ($_POST['name'] ?? ''));
+            $pdo->beginTransaction();
+            $items = equipLockRoom($pdo, $roomId);
+            $key = $items === null ? null : equipKeyExists($items, $name);
+            if ($key === null) { $pdo->rollBack(); sendResponse(false, "Item not found (it may have been removed already)."); }
+            unset($items[$key]);
+            equipSaveRoom($pdo, $roomId, $items);
+            $pdo->commit();
+            sendResponse(true, "Equipment deleted.");
             break;
 
         // ==========================

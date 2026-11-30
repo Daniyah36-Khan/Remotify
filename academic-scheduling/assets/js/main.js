@@ -68,9 +68,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 else $('#' + tbl).DataTable().ajax.reload();
             } else {
                 const tbody = document.querySelector('#' + tbl + ' tbody');
-                if (tbody && tbody.children.length === 0) loadTable(tbl);
+                if (tbody && tbody.children.length === 0 && tbl !== 'table-equipment') loadTable(tbl);
             }
 
+            if (target === '#equipment-pane') { loadRoomOptions(); loadTable('table-equipment'); }
             if (target === '#slots-pane') refreshSlotHint();
             if (target === '#allocations-pane' || target === '#enrollments-pane') {
                 loadCoursesDropdown();
@@ -103,7 +104,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 // ALERT SYSTEM
-function showSystemMessage(message, type = 'success') {
+function showSystemMessage(message, type = 'success', ms = 3000) {
     const alertArea = document.getElementById('system-alert-area');
     const alertDiv = document.createElement('div');
     alertDiv.className = `alert alert-${type} alert-dismissible fade show shadow-sm py-2 px-3 mb-2`;
@@ -116,77 +117,109 @@ function showSystemMessage(message, type = 'success') {
     setTimeout(() => {
         alertDiv.classList.remove('show');
         setTimeout(() => alertDiv.remove(), 150);
-    }, 3000);
+    }, ms);
 }
 
 // CSV BULK UPLOAD FUNCTION
-function uploadCSV(formId) {
-    const form = document.getElementById(formId);
-    if (!form) {
-        showSystemMessage("Form not found: " + formId, "danger");
-        return;
+// Big files (tens of thousands of rows) are sent in small batches, so no PHP/Apache time or memory limit can cut an
+// import half-way. Every batch is saved on its own; a progress counter shows how far it is, and the end message
+// says how many rows were saved and how many were skipped (with the first reasons).
+const CSV_CHUNK_ROWS = 1500;
+
+// Split CSV text into records (a newline inside "quotes" does not end a record).
+function splitCsvRecords(text) {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);          // BOM
+    const recs = []; let cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') { q = !q; cur += ch; }
+        else if ((ch === '\n' || ch === '\r') && !q) {
+            if (ch === '\r' && text[i + 1] === '\n') i++;
+            if (cur.trim() !== '') recs.push(cur);
+            cur = '';
+        } else cur += ch;
     }
+    if (cur.trim() !== '') recs.push(cur);
+    return recs;
+}
+
+async function uploadCSV(formId) {
+    const form = document.getElementById(formId);
+    if (!form) { showSystemMessage("Form not found: " + formId, "danger"); return; }
 
     const fileInput = form.querySelector('input[type="file"]');
-    if (!fileInput || !fileInput.files.length) {
-        showSystemMessage("Please select a CSV file first.", "danger");
-        return;
-    }
+    if (!fileInput || !fileInput.files.length) { showSystemMessage("Please select a CSV file first.", "danger"); return; }
 
     const file = fileInput.files[0];
-    if (file.type !== 'text/csv' && !file.name.endsWith('.csv')) {
-        showSystemMessage("Please select a valid CSV file.", "danger");
-        return;
-    }
+    if (file.type !== 'text/csv' && !file.name.endsWith('.csv')) { showSystemMessage("Please select a valid CSV file.", "danger"); return; }
 
     const importType = form.querySelector('input[name="import_type"]');
-    if (!importType) {
-        showSystemMessage("Import type not specified.", "danger");
-        return;
-    }
+    if (!importType) { showSystemMessage("Import type not specified.", "danger"); return; }
 
-    const formData = new FormData();
-    formData.append('action', 'import_csv');
-    formData.append('csv_file', file);
-    formData.append('import_type', importType.value);
-
-    // Show loading state
     const btn = form.querySelector('button[type="button"]');
     const originalText = btn ? btn.innerHTML : 'Import';
-    if (btn) btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Importing...';
     if (btn) btn.disabled = true;
+    const setBtn = t => { if (btn) btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + t; };
+    setBtn('Reading file...');
 
-    fetch('admin_handler.php', { method: 'POST', body: formData })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                showSystemMessage(data.message, "success");
-                fileInput.value = '';
-                // Only reload the table that was just imported
-                const importTypeToTable = {
-                    departments: 'table-departments', programs: 'table-programs',
-                    courses: 'table-courses', faculty: 'table-faculty',
-                    students: 'table-students', rooms: 'table-rooms',
-                    time_slots: 'table-slots', allocations: 'table-allocations',
-                    enrollments: 'table-enrollments'
-                };
-                const targetTable = importTypeToTable[importType.value];
-                if (targetTable) loadTable(targetTable);
-                loadDropdowns();
-            } else {
-                showSystemMessage(data.message, "danger");
+    let saved = 0, skipped = 0, doneRows = 0, firstErrors = [], failedMsg = '';
+    try {
+        const records = splitCsvRecords(await file.text());
+        if (records.length < 2) throw new Error('The file has no data rows.');
+        const header = records[0], rows = records.slice(1), total = rows.length;
+
+        for (let start = 0; start < total; start += CSV_CHUNK_ROWS) {
+            setBtn('Importing ' + start.toLocaleString() + ' / ' + total.toLocaleString() + ' rows...');
+            const part = rows.slice(start, start + CSV_CHUNK_ROWS);
+            const fd = new FormData();
+            fd.append('action', 'import_csv');
+            fd.append('import_type', importType.value);
+            fd.append('row_offset', start);
+            fd.append('csv_file', new Blob([header + '\n' + part.join('\n') + '\n'], { type: 'text/csv' }), 'part.csv');
+
+            let data;
+            try {
+                const res = await fetch('admin_handler.php', { method: 'POST', body: fd });
+                const txt = await res.text();
+                try { data = JSON.parse(txt); }
+                catch (e) { throw new Error('The server answered with an error instead of a result: ' + txt.replace(/<[^>]*>/g, ' ').trim().slice(0, 200)); }
+            } catch (e) {
+                failedMsg = 'Stopped after ' + doneRows.toLocaleString() + ' of ' + total.toLocaleString() + ' rows (' + e.message + ').';
+                break;
             }
-        })
-        .catch(err => {
-            console.error(err);
-            showSystemMessage("Error uploading file.", "danger");
-        })
-        .finally(() => {
-            if (btn) {
-                btn.innerHTML = originalText;
-                btn.disabled = false;
+            const d = data.data || {};
+            if (typeof d.imported === 'number') {
+                saved += d.imported;
+                skipped += d.error_count || 0;
+                (d.errors || []).forEach(m => { if (firstErrors.length < 5) firstErrors.push(m); });
+            } else if (!data.success) {                       // plain failure (e.g. upload error) – no counts
+                failedMsg = 'Stopped after ' + doneRows.toLocaleString() + ' of ' + total.toLocaleString() + ' rows: ' + data.message;
+                break;
             }
-        });
+            doneRows += part.length;
+        }
+
+        let msg = 'Imported ' + saved.toLocaleString() + ' record(s) from ' + total.toLocaleString() + ' row(s).';
+        const dup = total - saved - skipped;
+        if (!failedMsg && dup > 0) msg += ' ' + dup.toLocaleString() + ' already existed.';
+        if (skipped) msg += ' ' + skipped.toLocaleString() + ' skipped: ' + firstErrors.join('; ') + (skipped > firstErrors.length ? ' ...' : '');
+        if (failedMsg) msg += ' ' + failedMsg + ' Rows before that point are saved; fix the problem and import the rest.';
+        showSystemMessage(msg, (failedMsg || (skipped && !saved)) ? 'danger' : 'success', failedMsg || skipped ? 15000 : 4000);
+        if (!failedMsg) fileInput.value = '';
+    } catch (err) {
+        console.error(err);
+        showSystemMessage(err.message || "Error uploading file.", "danger", 8000);
+    } finally {
+        if (btn) { btn.innerHTML = originalText; btn.disabled = false; }
+        const importTypeToTable = {
+            departments: 'table-departments', programs: 'table-programs', courses: 'table-courses', faculty: 'table-faculty',
+            students: 'table-students', rooms: 'table-rooms', time_slots: 'table-slots', allocations: 'table-allocations',
+            enrollments: 'table-enrollments'
+        };
+        const targetTable = importTypeToTable[importType.value];
+        if (targetTable) loadTable(targetTable);
+        loadDropdowns();
+    }
 }
 
 // ENROLLMENT CSV TEMPLATE DOWNLOAD
@@ -370,13 +403,16 @@ function loadTable(tableId) {
     if (tableId === 'table-programs') action = 'get_programs';
     if (tableId === 'table-faculty') action = 'get_faculty';
     if (tableId === 'table-rooms') action = 'get_rooms';
+    if (tableId === 'table-equipment') action = 'get_equipment';
     if (tableId === 'table-slots') action = 'get_slots';
     if (tableId === 'table-allocations') action = 'get_allocations';
 
     if (!action) return;
 
-    // Destroy existing DataTable before replacing HTML content
+    // Destroy existing DataTable before replacing HTML content (remember the search box so a reload does not lose it)
+    let prevSearch = '';
     if ($.fn.DataTable.isDataTable(`#${tableId}`)) {
+        prevSearch = $(`#${tableId}`).DataTable().search();
         $(`#${tableId}`).DataTable().destroy();
     }
 
@@ -411,6 +447,12 @@ function loadTable(tableId) {
                         tr.innerHTML = `<td>${row.room_number}</td><td>${row.capacity}</td><td>${row.room_type}</td><td>${equipSummary(row.equipment)}</td>`;
                         tr.appendChild(createActionButtons(row, 'editRoom', 'delete_room', row.room_id, tableId));
                     }
+                    else if (tableId === 'table-equipment') {
+                        const ok = +row.status === 1;
+                        tr.innerHTML = `<td>${_esc(row.room_number)}</td><td>${_esc(row.room_type)}</td><td>${_esc(row.name)}</td><td>${_esc(row.kind)}</td>` +
+                            `<td><span class="badge ${ok ? 'bg-success' : 'bg-danger'}">${ok ? 'Working' : 'Faulty'}</span></td>`;
+                        tr.appendChild(equipmentActionButtons(row));
+                    }
                     else if (tableId === 'table-slots') {
                         tr.innerHTML = `<td>${row.day}</td><td>${row.start_time}</td><td>${row.end_time}</td>`;
                         tr.appendChild(createActionButtons(row, 'editSlot', 'delete_slot', row.slot_id, tableId));
@@ -425,6 +467,7 @@ function loadTable(tableId) {
 
             // Re-initialize DataTable after DOM is updated
             initDataTable(tableId);
+            if (prevSearch) $(`#${tableId}`).DataTable().search(prevSearch).draw();
         });
 }
 
@@ -506,10 +549,8 @@ function editRoom(row) {
     setVal('#form-room [name="room_number"]', row.room_number);
     setVal('#form-room [name="floor_number"]', row.floor_number);
     setVal('#form-room [name="capacity"]', row.capacity);
-    setVal('#form-room [name="type"]', row.type);
-
-    // 3. Equipment rows
-    fillEqRows('room-eq-rows', 'room', row.equipment);
+    setVal('#form-room [name="type"]', row.room_type);
+    // Equipment is edited in the Equipment tab.
 }
 
 function editFaculty(row) {
@@ -627,6 +668,7 @@ function loadActiveTabTable() {
         'departments-pane': 'table-departments', 'programs-pane': 'table-programs',
         'courses-pane': 'table-courses',         'faculty-pane': 'table-faculty',
         'students-pane': 'table-students',        'rooms-pane': 'table-rooms',
+        'equipment-pane': 'table-equipment',
         'slots-pane': 'table-slots',              'allocations-pane': 'table-allocations',
         'enrollments-pane': 'table-enrollments'
     };
@@ -641,7 +683,7 @@ function loadActiveTabTable() {
 function refreshAllTables() {
     const allTables = [
         'table-departments','table-programs','table-courses','table-faculty',
-        'table-students','table-rooms','table-slots','table-allocations','table-enrollments'
+        'table-students','table-rooms','table-equipment','table-slots','table-allocations','table-enrollments'
     ];
     allTables.forEach(tbl => {
         // Server-side tables: reload only if already initialized
@@ -676,6 +718,7 @@ function populateSelect(selectorClass, items, valKey, textKey) {
 }
 
 function loadDropdowns() {
+    loadRoomOptions();
     // 1. Load Departments
     fetch('admin_handler.php', {
         method: 'POST',
@@ -1903,6 +1946,106 @@ document.addEventListener('DOMContentLoaded', function () {
 
 }); // end DOMContentLoaded
 
+
+// ===== Equipment form (one entry per physical item) =====
+function loadRoomOptions() {
+    const sels = document.querySelectorAll('.room-select');
+    if (!sels.length) return;
+    fetch('admin_handler.php', { method: 'POST', body: new URLSearchParams({ action: 'get_room_options' }) })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) return;
+            sels.forEach(sel => {
+                const keep = sel.value;
+                sel.innerHTML = '<option value="" disabled' + (keep ? '' : ' selected') + '>Select room</option>' +
+                    data.data.map(r => `<option value="${r.room_id}">${_esc(r.room_number)} (${_esc(r.room_type)}, ${+r.capacity})</option>`).join('');
+                if (keep) sel.value = keep;
+            });
+        })
+        .catch(err => console.error('Error loading rooms:', err));
+}
+
+function resetEquipmentForm() {
+    const f = document.getElementById('form-equipment'); if (!f) return;
+    f.reset();
+    document.getElementById('equip-old-name').value = '';
+    document.getElementById('equip-room').disabled = false;
+    document.getElementById('equip-qty-box').classList.remove('d-none');
+    const b = document.getElementById('btn-save-equip'); b.textContent = 'Add';
+    document.getElementById('btn-cancel-equip').classList.add('d-none');
+}
+
+function saveEquipment() {
+    const f = document.getElementById('form-equipment');
+    const oldName = document.getElementById('equip-old-name').value;
+    const editing = oldName !== '';
+    const room = document.getElementById('equip-room'), name = document.getElementById('equip-name');
+    let ok = true;
+    [room, name].forEach(el => { if (!el.value.trim()) { el.classList.add('is-invalid'); ok = false; } else el.classList.remove('is-invalid'); });
+    if (!ok) { showSystemMessage('Please choose a room and enter the equipment name.', 'danger'); return; }
+
+    const fd = new FormData();
+    fd.append('action', editing ? 'update_equipment' : 'add_equipment');
+    fd.append('room_id', room.value);                         // (a disabled select is not part of FormData)
+    fd.append('name', name.value.trim());
+    fd.append('status', f.querySelector('input[name="status"]:checked').value);
+    if (editing) fd.append('old_name', oldName); else fd.append('quantity', document.getElementById('equip-qty').value || '1');
+
+    fetch('admin_handler.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(data => {
+            showSystemMessage(data.message, data.success ? 'success' : 'danger');
+            if (!data.success) return;
+            const keepRoom = room.value;
+            resetEquipmentForm();
+            if (!editing) room.value = keepRoom;               // adding several kinds to the same room is the common case
+            loadTable('table-equipment'); loadTable('table-rooms');
+            if (!editing) name.focus();
+        })
+        .catch(err => { console.error(err); showSystemMessage('Error processing request.', 'danger'); });
+}
+
+function editEquipment(row) {
+    const room = document.getElementById('equip-room');
+    room.value = row.room_id; room.disabled = true;
+    document.getElementById('equip-name').value = row.name;
+    document.getElementById('equip-old-name').value = row.name;
+    document.querySelector('#form-equipment input[name="status"][value="' + (+row.status === 1 ? 1 : 0) + '"]').checked = true;
+    document.getElementById('equip-qty-box').classList.add('d-none');
+    document.getElementById('btn-save-equip').textContent = 'Update';
+    document.getElementById('btn-cancel-equip').classList.remove('d-none');
+    document.getElementById('form-equipment').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function toggleEquipment(row) {
+    const fd = new FormData();
+    fd.append('action', 'update_equipment'); fd.append('room_id', row.room_id);
+    fd.append('old_name', row.name); fd.append('name', row.name); fd.append('status', +row.status === 1 ? 0 : 1);
+    fetch('admin_handler.php', { method: 'POST', body: fd }).then(r => r.json()).then(data => {
+        showSystemMessage(data.success ? row.name + ' in ' + row.room_number + ' is now ' + (+row.status === 1 ? 'faulty' : 'working') + '.' : data.message, data.success ? 'success' : 'danger');
+        loadTable('table-equipment'); loadTable('table-rooms');
+    }).catch(() => showSystemMessage('Error processing request.', 'danger'));
+}
+
+function deleteEquipment(row) {
+    if (!confirm('Delete ' + row.name + ' from room ' + row.room_number + '?')) return;
+    const fd = new FormData();
+    fd.append('action', 'delete_equipment'); fd.append('room_id', row.room_id); fd.append('name', row.name);
+    fetch('admin_handler.php', { method: 'POST', body: fd }).then(r => r.json()).then(data => {
+        showSystemMessage(data.message, data.success ? 'success' : 'danger');
+        loadTable('table-equipment'); loadTable('table-rooms');
+    }).catch(() => showSystemMessage('Error processing request.', 'danger'));
+}
+
+function equipmentActionButtons(row) {
+    const td = document.createElement('td');
+    const mk = (cls, icon, title, fn) => { const b = document.createElement('button'); b.className = 'btn btn-sm py-0 px-2 me-1 ' + cls; b.title = title; b.innerHTML = '<i class="bi ' + icon + '"></i>'; b.onclick = fn; td.appendChild(b); };
+    mk(+row.status === 1 ? 'btn-outline-secondary' : 'btn-outline-success', +row.status === 1 ? 'bi-x-circle' : 'bi-check-circle', +row.status === 1 ? 'Mark faulty' : 'Mark working', () => toggleEquipment(row));
+    mk('btn-outline-warning', 'bi-pencil', 'Edit', () => editEquipment(row));
+    mk('btn-outline-danger', 'bi-trash', 'Delete', () => deleteEquipment(row));
+    return td;
+}
+
 // ===== Equipment rows (key/value). Rooms: name + working/faulty. Courses: type + students-per-unit (ideal, min). =====
 const _esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 let _eqUid = 0;
@@ -1944,7 +2087,7 @@ function equipSummary(raw) {
     return Object.entries(t).map(([k, [w, n]]) => `${_esc(k)} ${w}/${n}`).join(', ') || '-';
 }
 function _initEqRows() {
-    [['form-course', 'course-eq-rows', 'course'], ['form-room', 'room-eq-rows', 'room']].forEach(([f, c, k]) => {
+    [['form-course', 'course-eq-rows', 'course']].forEach(([f, c, k]) => {
         const form = document.getElementById(f); if (!form) return;
         fillEqRows(c, k, null);
         form.addEventListener('reset', () => setTimeout(() => fillEqRows(c, k, null), 0));
