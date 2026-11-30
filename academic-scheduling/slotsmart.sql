@@ -1,5 +1,5 @@
 -- ==========================================================
--- SLOTSMART — Complete Database Schema
+-- REMOTIFY ACADEMIC SCHEDULING — Complete Database Schema
 -- Import this file fresh in phpMyAdmin to set up the database.
 -- ==========================================================
 
@@ -262,6 +262,6 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- email: admin@slotsmart.com  |  password: admin123
 -- ──────────────────────────────────────────────────────────
 INSERT INTO `users` (`name`, `role`, `email`, `password`, `is_demo`) VALUES
-('SlotSmart Admin', 'admin', 'admin@slotsmart.com', '$2y$10$D359RdPJRlrxzdIxbmFTd.3F9GRJz1oeNPhwSod9nHVPILe/droUC', 0);
+('Remotify Admin', 'admin', 'admin@slotsmart.com', '$2y$10$D359RdPJRlrxzdIxbmFTd.3F9GRJz1oeNPhwSod9nHVPILe/droUC', 0);
 
 

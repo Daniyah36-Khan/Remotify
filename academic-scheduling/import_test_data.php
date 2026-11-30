@@ -12,7 +12,7 @@ require __DIR__ . '/db.php';
 $csvDir = __DIR__ . '/assets/csvs/';
 $t0 = microtime(true);
 
-echo "=== SlotSmart Test Data Importer ===\n";
+echo "=== Remotify Academic Scheduling Test Data Importer ===\n";
 
 // ── 1. Clear old data (enrollments first — FK references students) ──────────
 echo "Clearing old enrollments + students... ";

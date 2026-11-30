@@ -1,4 +1,4 @@
-# SlotSmart Timetable Modals Documentation
+# Remotify Academic Scheduling – Timetable Modals Documentation
 **Understanding the View Slot & Edit Entry Modals**
 
 ---
@@ -682,4 +682,4 @@ _cellData = {
 
 **Last Updated:** 2026-06-12  
 **Author:** Claude (Sonnet 4.5)  
-**Project:** SlotSmart Timetable System
+**Project:** Remotify Academic Scheduling

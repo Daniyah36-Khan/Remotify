@@ -1,8 +1,8 @@
-# Slotsmart Genetic Algorithm Documentation
+# Remotify Academic Scheduling – Genetic Algorithm Documentation
 
 ## Overview
 
-Slotsmart uses a **genetic algorithm (GA)** to automatically generate conflict-free timetables for course scheduling. The system assigns courses to time slots and rooms while avoiding faculty clashes, student group clashes, room conflicts, and other scheduling constraints.
+Remotify Academic Scheduling uses a **genetic algorithm (GA)** to automatically generate conflict-free timetables for course scheduling. The system assigns courses to time slots and rooms while avoiding faculty clashes, student group clashes, room conflicts, and other scheduling constraints.
 
 ---
 

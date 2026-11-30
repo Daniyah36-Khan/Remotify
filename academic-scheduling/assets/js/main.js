@@ -914,7 +914,7 @@ function loadPrograms(deptId, targetSelectId, selectedProgramId = null) {
         });
 }
 // =============================================================
-// SlotSmart — Dashboard Timetable Module v5
+// Remotify Academic Scheduling — Dashboard Timetable Module v5
 // Replace the second DOMContentLoaded block in main.js
 // (from line 625 to end of file)
 //

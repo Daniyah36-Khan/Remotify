@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SlotSmart | Intelligent Timetable Solutions</title>
+    <title>Remotify Academic Scheduling | Intelligent Timetable Solutions</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/css/landing.css">
@@ -16,7 +16,7 @@
     <nav class="navbar navbar-expand-lg fixed-top navbar-dark" id="mainNav">
         <div class="container">
             <a class="navbar-brand fw-bold" href="#">
-                <i class="fa-solid fa-calendar-check text-warning"></i> SlotSmart
+                <i class="fa-solid fa-calendar-check text-warning"></i> Remotify
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
@@ -162,11 +162,11 @@
                         alt="Team" class="img-fluid rounded-4 shadow-lg">
                 </div>
                 <div class="col-lg-6 ps-lg-5">
-                    <h6 class="text-primary fw-bold text-uppercase">About SlotSmart</h6>
+                    <h6 class="text-primary fw-bold text-uppercase">About Remotify</h6>
                     <h2 class="fw-bold mb-4">Empowering Education Through Technology</h2>
                     <p class="text-muted lead">We are a team of developers and educators passionate about solving the
                         complex problem of resource allocation.</p>
-                    <p class="text-muted">SlotSmart was founded with a single mission: to eliminate the chaos of manual
+                    <p class="text-muted">Remotify was founded with a single mission: to eliminate the chaos of manual
                         scheduling. By leveraging cutting-edge Genetic Algorithms, we save universities hundreds of
                         administrative hours every semester.</p>
                     <div class="mt-4">
@@ -220,7 +220,7 @@
 
     <footer class="py-4 bg-black text-white-50 text-center">
         <div class="container">
-            <p class="mb-0">&copy; 2026 SlotSmart Inc. All Rights Reserved.</p>
+            <p class="mb-0">&copy; 2026 Remotify. All Rights Reserved.</p>
         </div>
     </footer>
 

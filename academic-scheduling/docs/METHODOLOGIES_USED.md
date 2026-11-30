@@ -1,6 +1,6 @@
-# Methodologies Used in Slotsmart GA
+# Methodologies Used in the Remotify Academic Scheduling GA
 
-This document summarizes all the algorithms, techniques, and optimization strategies implemented in your Slotsmart genetic algorithm for automatic timetable generation.
+This document summarizes all the algorithms, techniques, and optimization strategies implemented in the Remotify Academic Scheduling genetic algorithm for automatic timetable generation.
 
 ---
 

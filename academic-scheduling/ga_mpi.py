@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ga_mpi.py - SlotSmart timetable engine with MPI (mpi4py).  Run:   mpiexec -n 4 python ga_mpi.py <job_id> [--db slotsmart_db] [--seconds 120]
+ga_mpi.py - Remotify Academic Scheduling timetable engine with MPI (mpi4py).  Run:   mpiexec -n 4 python ga_mpi.py <job_id> [--db slotsmart_db] [--seconds 120]
 
 What it does differently from ga_worker.php
   1. ROOM-AWARE: a time slot is only chosen for a class if every class in that slot can still get a valid room

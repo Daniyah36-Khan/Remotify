@@ -1,4 +1,4 @@
-# Remotify & SlotSmart Implementation Summary
+# Remotify Academic Scheduling – Implementation Summary
 
 **Date:** October 18, 2026  
 **Primary Projects:** 
@@ -35,8 +35,8 @@ Upgraded `ga_worker.php` in both `Slotsmart-1` and `Remotify-1` (`backend/src/se
 
 ### 4. Unified Remotify Platform Provisioning (`D:\wamp123\www\Remotify-1`)
 Initialized and structured the unified **Remotify** repository:
-- **Backend (`backend/src/`)**: Node.js Express REST API integrated with Firebase Admin SDK and porting the SlotSmart scheduling and equipment engine.
-- **Database Schema (`backend/src/database/schema.sql`)**: Unified schema combining SlotSmart tables with managed device telemetry and equipment tracking.
+- **Backend (`backend/src/`)**: Node.js Express REST API integrated with Firebase Admin SDK and porting the academic scheduling and equipment engine.
+- **Database Schema (`backend/src/database/schema.sql`)**: Unified schema combining academic scheduling tables with managed device telemetry and equipment tracking.
 - **Frontend (`frontend/src/`)**: Bootstrap 5 dashboard for resource management and time slot allocation.
 - **Windows Client (`windows-client/`)**: C# .NET worker service for secure endpoint telemetry and heartbeats.
 

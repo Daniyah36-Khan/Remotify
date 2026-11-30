@@ -1,6 +1,6 @@
 <?php
 // ============================================================
-// api.php — SlotSmart timetable feed (read-only, for the Remotify dashboard)
+// api.php — Remotify Academic Scheduling timetable feed (read-only, for the Remotify dashboard)
 //
 // Only the PUBLISHED timetable is ever returned. No login / tokens.
 //

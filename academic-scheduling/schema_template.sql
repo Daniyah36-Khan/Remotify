@@ -1,5 +1,5 @@
 -- ==========================================================
--- SLOTSMART — Demo Database Schema Template
+-- REMOTIFY ACADEMIC SCHEDULING — Demo Database Schema Template
 -- Auto-executed when a new demo user registers.
 -- Contains all tables EXCEPT `users` (auth lives in slotsmart_db).
 -- ==========================================================

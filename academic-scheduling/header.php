@@ -19,7 +19,7 @@ if (!isset($_SESSION['loggedin']) && $current_file != 'login.php' && $current_fi
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?php echo $pageTitle ?? 'SlotSmart Admin'; ?></title>
+  <title><?php echo $pageTitle ?? 'Remotify Academic Scheduling'; ?></title>
 
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
 
@@ -55,7 +55,7 @@ if (!isset($_SESSION['loggedin']) && $current_file != 'login.php' && $current_fi
       <div class="container-fluid px-4">
 
         <a class="navbar-brand fw-bold" href="admin-forms.php">
-          <i class="fa-solid fa-layer-group me-2 text-primary"></i>SlotSmart
+          <i class="fa-solid fa-layer-group me-2 text-primary"></i>Remotify
         </a>
         <a href="index.php" class="btn btn-outline-light btn-sm d-flex align-items-center gap-2">
           <i class="bi bi-arrow-left-circle-fill"></i> <span>Back to Home</span>
@@ -69,7 +69,7 @@ if (!isset($_SESSION['loggedin']) && $current_file != 'login.php' && $current_fi
       <div class="container-fluid px-4">
 
         <a class="navbar-brand fw-bold" href="admin-forms.php">
-          <i class="fa-solid fa-layer-group me-2 text-primary"></i>SlotSmart
+          <i class="fa-solid fa-layer-group me-2 text-primary"></i>Remotify
         </a>
 
         <div class="d-flex align-items-center gap-2">
