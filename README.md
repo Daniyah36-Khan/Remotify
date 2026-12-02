@@ -6,7 +6,7 @@ Remotify has two parts, built one after the other:
 
 | Phase | Module | What it does | Status |
 |---|---|---|---|
-| 1 | [`academic-scheduling/`](academic-scheduling/) | Clash-free university timetables with a Genetic Algorithm, room and equipment aware, parallel (MPI) engine with PHP fallback | **Testing / finalizing** |
+| 1 | [`academic-scheduling/`](academic-scheduling/) | Clash-free university timetables with a Genetic Algorithm, room and equipment aware, parallel (MPI) engine with PHP fallback | **Final testing** (equipment tab and large import done) |
 | 2 | [`it-management/`](it-management/) | Remote IT-resource management: PCs, labs, equipment status, endpoint control, security logs, sensors | Planned |
 
 > **Project started:** November 2025 · **Phase 1 timeline:** see [`docs/TIMELINE.md`](docs/TIMELINE.md)
